@@ -31,3 +31,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `RecordingService` records and publishes its status, `TrackLog` holds the file
 format and the GPX writer, and `MainScreen` draws the one screen.
+
+## License
+
+[MIT](LICENSE)
