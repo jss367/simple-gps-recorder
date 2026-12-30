@@ -6,6 +6,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 data class SavedTrack(val id: String, val summary: TrackSummary)
 
@@ -51,17 +52,20 @@ class TrackStore(private val context: Context) {
 
     /** Write the track as a GPX file in the folder other apps can be given access to. */
     fun export(track: SavedTrack): File {
-        val shared = File(context.cacheDir, "shared").apply {
-            deleteRecursively()
-            mkdirs()
-        }
+        val shared = File(context.cacheDir, "shared")
+        // An app that received an earlier file may still be reading it, so keep recent ones.
+        shared.listFiles().orEmpty()
+            .filter { System.currentTimeMillis() - it.lastModified() > EXPORT_LIFETIME_MILLIS }
+            .forEach { it.deleteRecursively() }
+        val folder = File(shared, UUID.randomUUID().toString()).apply { mkdirs() }
         val stamp = FILE_STAMP.format(Instant.ofEpochMilli(track.summary.startMillis).atZone(ZoneId.systemDefault()))
-        return File(shared, "track-$stamp.gpx").also { file ->
+        return File(folder, "track-$stamp.gpx").also { file ->
             file.bufferedWriter().use { writeGpx(log(track.id).segments(), "Track $stamp", it) }
         }
     }
 
     private companion object {
+        const val EXPORT_LIFETIME_MILLIS = 24 * 60 * 60 * 1000L
         val FILE_STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss")
     }
 }

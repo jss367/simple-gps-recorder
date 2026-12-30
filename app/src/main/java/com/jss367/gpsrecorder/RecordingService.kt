@@ -125,7 +125,6 @@ class RecordingService : Service() {
             locationOn = locations.isProviderEnabled(LocationManager.GPS_PROVIDER),
             tracksClosed = mutableState.value.tracksClosed,
         )
-        saving { log.startSegment() }
         requestLocations()
         return true
     }

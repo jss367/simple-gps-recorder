@@ -22,6 +22,14 @@ To geotag photos in Vireo, open the location review page and choose the GPX
 file there. The camera's clock has to be right. Vireo does not place photos
 inside the gap between two segments.
 
+## Install
+
+Android can install the app from this repository's
+[releases](https://github.com/jss367/simple-gps-recorder/releases). To be
+offered updates as well, install
+[Obtainium](https://github.com/ImranR98/Obtainium/releases/latest), tap Add App,
+and paste `https://github.com/jss367/simple-gps-recorder`.
+
 ## Build
 
 Needs JDK 17 and the Android SDK with platform 36. Put the SDK's path in
@@ -31,6 +39,12 @@ Needs JDK 17 and the Android SDK with platform 36. Put the SDK's path in
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+To publish a release, raise `versionCode` and `versionName` in
+`app/build.gradle.kts`, merge that to `main`, and run `scripts/release.sh`. It
+needs the signing key in `~/.config/simple-gps-recorder/`. Android refuses an
+update signed with a different key, so losing the key means everyone has to
+uninstall the app, and lose their tracks, to get the next version.
 
 `RecordingService` records and publishes its status, `TrackLog` holds the file
 format and the GPX writer, and `MainScreen` draws the one screen.

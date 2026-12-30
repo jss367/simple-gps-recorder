@@ -32,18 +32,28 @@ data class TrackSummary(
  * loses at most the point being written. Every record ends with [END]; a record
  * without it was cut off partway and is ignored, because a truncated number
  * can still look like a valid one.
+ *
+ * The first point written through each instance starts a new segment, so a
+ * resumed track keeps the gap from the time it was not recording.
  */
 class TrackLog(val file: File) {
+    private var inSegment = false
 
-    fun startSegment() = write("\n$SEGMENT$END\n")
+    fun startSegment() {
+        inSegment = false
+    }
 
-    fun append(point: TrackPoint) = write(
-        listOf(
+    fun append(point: TrackPoint) {
+        val boundary = if (inSegment) "" else "\n$SEGMENT$END\n"
+        val record = listOf(
             point.timeMillis, point.latitude, point.longitude, point.seaLevelMeters ?: "",
             if (point.approximate) APPROXIMATE else "",
-        )
-            .joinToString(",", postfix = "$END\n"),
-    )
+        ).joinToString(",", postfix = "$END\n")
+        // If this write fails partway, the next point must start on a new line and after a gap.
+        inSegment = false
+        write(boundary + record)
+        inSegment = true
+    }
 
     /** The points grouped by segment, with empty segments left out. */
     fun segments(): List<List<TrackPoint>> {
