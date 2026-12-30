@@ -1,10 +1,12 @@
 package com.jss367.gpsrecorder
 
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -46,6 +48,21 @@ class TrackLogTest {
         assertEquals(listOf(listOf(first), listOf(third)), log.segments())
     }
 
+    @Test fun `a resumed track starts a new segment`() {
+        log.append(first)
+        TrackLog(log.file).append(second)
+        assertEquals(listOf(listOf(first), listOf(second)), log.segments())
+    }
+
+    @Test fun `a failed write leaves a gap instead of joining the points around it`() {
+        log.append(first)
+        log.file.setReadOnly()
+        assertThrows(IOException::class.java) { log.append(second) }
+        log.file.setWritable(true)
+        log.append(third)
+        assertEquals(listOf(listOf(first), listOf(third)), log.segments())
+    }
+
     @Test fun `summary reports the longest gap across segments`() {
         assertNull(log.summary())
         log.startSegment()
@@ -62,7 +79,7 @@ class TrackLogTest {
         log.file.appendText("${first.timeMillis},${first.latitude},${first.longitude},12.5;\n")
         val approximate = second.copy(approximate = true)
         log.append(approximate)
-        assertEquals(listOf(listOf(first, approximate)), log.segments())
+        assertEquals(listOf(listOf(first), listOf(approximate)), log.segments())
         assertEquals(1, log.summary()?.approximatePoints)
         assertEquals(1, Regex("<src>Wi-Fi and cell towers</src></trkpt>").findAll(gpx()).count())
     }
