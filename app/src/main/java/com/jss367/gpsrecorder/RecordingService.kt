@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -18,6 +19,7 @@ import android.location.LocationRequest
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,8 @@ data class RecorderState(
     val lastPoint: TrackPoint? = null,
     val lastPointRealtime: Long = 0,
     val lastAccuracyMeters: Float? = null,
+    /** Satellites the phone hears right now, or null before the first report. */
+    val satellites: Int? = null,
     /** Set while the newest fix is too uncertain to save. */
     val rejectedAccuracyMeters: Float? = null,
     val locationOn: Boolean = true,
@@ -41,12 +45,32 @@ data class RecorderState(
 )
 
 /** Records positions while the app is off screen, behind a visible notification. */
-class RecordingService : Service(), LocationListener {
+class RecordingService : Service() {
     private lateinit var store: TrackStore
     private lateinit var locations: LocationManager
     private lateinit var notifications: NotificationManager
     private lateinit var log: TrackLog
     private lateinit var filter: PointFilter
+
+    private val gps = object : LocationListener {
+        override fun onLocationChanged(location: Location) = record(location, approximate = false)
+        override fun onProviderDisabled(provider: String) = setLocationOn(false)
+        override fun onProviderEnabled(provider: String) = setLocationOn(true)
+    }
+
+    /** The phone's blended position, the one map apps show indoors. */
+    private val blended = LocationListener { location ->
+        // These points use the phone's clock. One set by hand could be hours ahead,
+        // and every GPS point after it would then look too old to save.
+        if (phoneClockIsAutomatic()) record(location, approximate = true)
+    }
+
+    private val satellites = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            val heard = (0 until status.satelliteCount).count { status.getCn0DbHz(it) > 0 }
+            mutableState.update { it.copy(satellites = heard) }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -91,7 +115,9 @@ class RecordingService : Service(), LocationListener {
         notifications.cancel(INTERRUPTED_ID)
         log = store.open()
         val earlier = log.segments().flatten()
-        filter = PointFilter(earlier.lastOrNull()?.timeMillis ?: Long.MIN_VALUE)
+        filter = PointFilter(
+            store.intervalSeconds, SystemClock.elapsedRealtime(), earlier.lastOrNull()?.timeMillis ?: Long.MIN_VALUE,
+        )
         mutableState.value = RecorderState(
             recording = true,
             startedRealtime = SystemClock.elapsedRealtime(),
@@ -130,17 +156,29 @@ class RecordingService : Service(), LocationListener {
         val request = LocationRequest.Builder(store.intervalSeconds * 1000L)
             .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
             .build()
-        locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, request, mainExecutor, this)
+        locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, request, mainExecutor, gps)
+        if (locations.hasProvider(LocationManager.FUSED_PROVIDER)) {
+            locations.requestLocationUpdates(LocationManager.FUSED_PROVIDER, request, mainExecutor, blended)
+        }
+        locations.registerGnssStatusCallback(mainExecutor, satellites)
     }
 
-    override fun onLocationChanged(location: Location) {
+    private fun stopLocations() {
+        locations.removeUpdates(gps)
+        locations.removeUpdates(blended)
+        locations.unregisterGnssStatusCallback(satellites)
+    }
+
+    private fun phoneClockIsAutomatic() = Settings.Global.getInt(contentResolver, Settings.Global.AUTO_TIME, 0) == 1
+
+    private fun record(location: Location, approximate: Boolean) {
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
-        when (filter.check(location.time, accuracy)) {
-            PointFilter.Result.OUT_OF_ORDER -> return
+        when (filter.check(location.time, accuracy, approximate, SystemClock.elapsedRealtime())) {
+            PointFilter.Result.OUT_OF_ORDER, PointFilter.Result.GPS_IS_ENOUGH -> return
             PointFilter.Result.TOO_UNCERTAIN ->
                 mutableState.update { it.copy(rejectedAccuracyMeters = accuracy ?: Float.POSITIVE_INFINITY) }
             PointFilter.Result.SAVE -> {
-                val point = TrackPoint(location.time, location.latitude, location.longitude, seaLevel(location))
+                val point = TrackPoint(location.time, location.latitude, location.longitude, seaLevel(location), approximate)
                 if (!saving { log.append(point) }) return
                 mutableState.update {
                     it.copy(
@@ -164,10 +202,6 @@ class RecordingService : Service(), LocationListener {
             null
         }
 
-    override fun onProviderDisabled(provider: String) = setLocationOn(false)
-
-    override fun onProviderEnabled(provider: String) = setLocationOn(true)
-
     private fun setLocationOn(on: Boolean) {
         mutableState.update { it.copy(locationOn = on) }
         notifications.notify(RECORDING_ID, recordingNotification(on))
@@ -183,7 +217,7 @@ class RecordingService : Service(), LocationListener {
     }
 
     private fun finish() {
-        locations.removeUpdates(this)
+        stopLocations()
         val kept = store.close()
         mutableState.value = RecorderState(
             problem = if (kept) null else "No GPS points arrived, so there was no track to save.",
@@ -194,7 +228,7 @@ class RecordingService : Service(), LocationListener {
     }
 
     override fun onDestroy() {
-        locations.removeUpdates(this)
+        stopLocations()
         // Stopped by something other than the Stop button: the track stays open so it can be resumed.
         mutableState.update { it.copy(recording = false) }
     }

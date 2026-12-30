@@ -57,6 +57,16 @@ class TrackLogTest {
         assertEquals(TrackSummary(first.timeMillis, third.timeMillis, 3, 594_750), log.summary())
     }
 
+    @Test fun `approximate points are marked and older tracks still open`() {
+        log.startSegment()
+        log.file.appendText("${first.timeMillis},${first.latitude},${first.longitude},12.5;\n")
+        val approximate = second.copy(approximate = true)
+        log.append(approximate)
+        assertEquals(listOf(listOf(first, approximate)), log.segments())
+        assertEquals(1, log.summary()?.approximatePoints)
+        assertEquals(1, Regex("<src>Wi-Fi and cell towers</src></trkpt>").findAll(gpx()).count())
+    }
+
     @Test fun `gpx is well formed and does not depend on the phone's language`() {
         val previous = Locale.getDefault()
         Locale.setDefault(Locale.GERMANY)

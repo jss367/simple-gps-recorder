@@ -5,12 +5,16 @@ import java.io.FileOutputStream
 import java.time.Instant
 import java.util.Locale
 
-/** One saved position. The time comes from the satellites, not the phone's clock. */
+/**
+ * One saved position. GPS points carry the satellites' time. [approximate]
+ * points come from Wi-Fi and cell towers and carry the phone's own time.
+ */
 data class TrackPoint(
     val timeMillis: Long,
     val latitude: Double,
     val longitude: Double,
     val seaLevelMeters: Double? = null,
+    val approximate: Boolean = false,
 )
 
 data class TrackSummary(
@@ -18,6 +22,7 @@ data class TrackSummary(
     val endMillis: Long,
     val points: Int,
     val longestGapMillis: Long,
+    val approximatePoints: Int = 0,
 )
 
 /**
@@ -33,7 +38,10 @@ class TrackLog(val file: File) {
     fun startSegment() = write("\n$SEGMENT$END\n")
 
     fun append(point: TrackPoint) = write(
-        listOf(point.timeMillis, point.latitude, point.longitude, point.seaLevelMeters ?: "")
+        listOf(
+            point.timeMillis, point.latitude, point.longitude, point.seaLevelMeters ?: "",
+            if (point.approximate) APPROXIMATE else "",
+        )
             .joinToString(",", postfix = "$END\n"),
     )
 
@@ -59,6 +67,7 @@ class TrackLog(val file: File) {
             endMillis = points.last().timeMillis,
             points = points.size,
             longestGapMillis = points.zipWithNext { a, b -> b.timeMillis - a.timeMillis }.maxOrNull() ?: 0,
+            approximatePoints = points.count { it.approximate },
         )
     }
 
@@ -66,18 +75,21 @@ class TrackLog(val file: File) {
 
     private fun parse(record: String): TrackPoint? {
         val fields = record.split(",")
-        if (fields.size != 4) return null
+        // Tracks from version 0.1.0 have no fifth field.
+        if (fields.size !in 4..5) return null
         return TrackPoint(
             timeMillis = fields[0].toLongOrNull() ?: return null,
             latitude = fields[1].toDoubleOrNull() ?: return null,
             longitude = fields[2].toDoubleOrNull() ?: return null,
             seaLevelMeters = fields[3].toDoubleOrNull(),
+            approximate = fields.getOrNull(4) == APPROXIMATE,
         )
     }
 
     private companion object {
         const val END = ";"
         const val SEGMENT = "segment"
+        const val APPROXIMATE = "approximate"
     }
 }
 
@@ -91,7 +103,9 @@ fun writeGpx(segments: List<List<TrackPoint>>, name: String, out: Appendable) {
         for (point in segment) {
             out.append(String.format(Locale.ROOT, "<trkpt lat=\"%.7f\" lon=\"%.7f\">", point.latitude, point.longitude))
             point.seaLevelMeters?.let { out.append(String.format(Locale.ROOT, "<ele>%.1f</ele>", it)) }
-            out.append("<time>").append(Instant.ofEpochMilli(point.timeMillis).toString()).append("</time></trkpt>\n")
+            out.append("<time>").append(Instant.ofEpochMilli(point.timeMillis).toString()).append("</time>")
+            if (point.approximate) out.append("<src>Wi-Fi and cell towers</src>")
+            out.append("</trkpt>\n")
         }
         out.append("</trkseg>\n")
     }

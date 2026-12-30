@@ -4,11 +4,14 @@ An Android app that records where you go and saves it as a GPX track. Use the
 track to geotag photos, map a trail, or load a run or ride into another app.
 It needs Android 12 or later.
 
-- It uses the phone's GPS directly and has no internet permission. Tracks leave
-  the phone only when you share them.
+- It uses GPS first. When GPS has had no usable fix for 15 seconds or three
+  intervals, whichever is longer, it saves the phone's blended position from
+  Wi-Fi and cell towers instead. The app and the GPX file mark those points as
+  approximate.
+- It has no internet permission. Tracks leave the phone only when you share them.
 - A fix is saved only if it is accurate to 50 m or better.
-- Point times come from the satellites, so a wrong phone clock does not shift
-  the track.
+- GPS points use the satellites' time. Approximate points use the phone's clock,
+  so they are saved only when the phone sets its clock automatically.
 - Points are written as they arrive. If Android closes the app, recording
   resumes in a new segment of the same track, or a notification asks you to
   reopen the app when it can't.

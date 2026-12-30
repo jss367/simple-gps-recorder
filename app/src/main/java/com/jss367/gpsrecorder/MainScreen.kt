@@ -180,6 +180,7 @@ private fun TrackRow(track: SavedTrack, onShare: (SavedTrack) -> Unit, onDelete:
     Text(startTime(summary), style = MaterialTheme.typography.titleMedium)
     Text(
         "${duration(summary.endMillis - summary.startMillis)} long, ${pointCount(summary.points)}\n" +
+            approximateNote(summary) +
             "Longest gap between points: ${duration(summary.longestGapMillis)}",
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
