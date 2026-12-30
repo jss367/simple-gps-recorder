@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.jss367.fieldtrack"
+    namespace = "com.jss367.gpsrecorder"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.jss367.fieldtrack"
+        applicationId = "com.jss367.gpsrecorder"
         minSdk = 31
         targetSdk = 36
         versionCode = 1

@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -115,7 +115,7 @@ class RecordingService : Service(), LocationListener {
             Notification.Builder(this, ALERT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Recording stopped")
-                .setContentText("Your points so far are safe. Open Fieldtrack to resume.")
+                .setContentText("Your points so far are safe. Open Simple GPS Recorder to resume.")
                 .setContentIntent(openApp())
                 .setAutoCancel(true)
                 .build(),
@@ -205,7 +205,7 @@ class RecordingService : Service(), LocationListener {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (locationOn) "Recording your location" else "Location is off")
             .setContentText(
-                if (locationOn) "Fieldtrack is saving a track on this phone."
+                if (locationOn) "Simple GPS Recorder is saving a track on this phone."
                 else "No points are being saved. Turn on Location to continue.",
             )
             .setContentIntent(openApp())
@@ -220,12 +220,12 @@ class RecordingService : Service(), LocationListener {
     )
 
     companion object {
-        private const val TAG = "Fieldtrack"
+        private const val TAG = "GpsRecorder"
         private const val CHANNEL = "recording"
         private const val ALERT_CHANNEL = "interrupted"
         private const val RECORDING_ID = 1
         private const val INTERRUPTED_ID = 2
-        private const val ACTION_STOP = "com.jss367.fieldtrack.STOP"
+        private const val ACTION_STOP = "com.jss367.gpsrecorder.STOP"
 
         private val mutableState = MutableStateFlow(RecorderState())
         val state: StateFlow<RecorderState> = mutableState.asStateFlow()

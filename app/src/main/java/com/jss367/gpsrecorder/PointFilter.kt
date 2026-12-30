@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 /** Fixes less certain than this can sit a street or a ridge away from the truth. */
 const val MAX_ACCURACY_METERS = 50f

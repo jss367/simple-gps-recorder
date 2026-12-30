@@ -1,21 +1,23 @@
-# Fieldtrack
+# Simple GPS Recorder
 
-An Android app that records where you walk and saves it as a GPX track, so
-photos can be matched to places afterward. It needs Android 12 or later.
+An Android app that records where you go and saves it as a GPX track. Use the
+track to geotag photos, map a trail, or load a run or ride into another app.
+It needs Android 12 or later.
 
 - It uses the phone's GPS directly and has no internet permission. Tracks leave
   the phone only when you share them.
 - A fix is saved only if it is accurate to 50 m or better.
 - Point times come from the satellites, so a wrong phone clock does not shift
-  the track. The camera's clock still has to be right.
+  the track.
 - Points are written as they arrive. If Android closes the app, recording
   resumes in a new segment of the same track, or a notification asks you to
   reopen the app when it can't.
 - Height is included only when the phone reports it above sea level, which
   needs Android 14 or later.
 
-In Vireo, open the location review page and choose the GPX file there. Vireo
-does not place photos inside the gap between two segments.
+To geotag photos in Vireo, open the location review page and choose the GPX
+file there. The camera's clock has to be right. Vireo does not place photos
+inside the gap between two segments.
 
 ## Build
 

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "fieldtrack"
+rootProject.name = "simple-gps-recorder"
 include(":app")

@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 import java.io.File
 import java.util.Locale

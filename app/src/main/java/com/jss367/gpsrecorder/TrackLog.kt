@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 import java.io.File
 import java.io.FileOutputStream
@@ -84,7 +84,7 @@ class TrackLog(val file: File) {
 /** Write segments as GPX 1.1. */
 fun writeGpx(segments: List<List<TrackPoint>>, name: String, out: Appendable) {
     out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-    out.append("<gpx version=\"1.1\" creator=\"Fieldtrack\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+    out.append("<gpx version=\"1.1\" creator=\"Simple GPS Recorder\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
     out.append("<trk><name>").append(escapeXml(name)).append("</name>\n")
     for (segment in segments) {
         out.append("<trkseg>\n")

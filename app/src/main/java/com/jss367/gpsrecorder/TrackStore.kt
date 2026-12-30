@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 import android.content.Context
 import androidx.core.content.edit
@@ -56,8 +56,8 @@ class TrackStore(private val context: Context) {
             mkdirs()
         }
         val stamp = FILE_STAMP.format(Instant.ofEpochMilli(track.summary.startMillis).atZone(ZoneId.systemDefault()))
-        return File(shared, "fieldtrack-$stamp.gpx").also { file ->
-            file.bufferedWriter().use { writeGpx(log(track.id).segments(), "Fieldtrack $stamp", it) }
+        return File(shared, "track-$stamp.gpx").also { file ->
+            file.bufferedWriter().use { writeGpx(log(track.id).segments(), "Track $stamp", it) }
         }
     }
 

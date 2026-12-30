@@ -1,6 +1,6 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
-import com.jss367.fieldtrack.PointFilter.Result
+import com.jss367.gpsrecorder.PointFilter.Result
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

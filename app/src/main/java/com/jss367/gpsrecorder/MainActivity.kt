@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 import android.Manifest
 import android.content.ClipData
@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val recorder by RecordingService.state.collectAsState()
-            FieldtrackTheme {
+            RecorderTheme {
                 MainScreen(
                     recorder, library,
                     onStart = ::start,

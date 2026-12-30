@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">Fieldtrack</string>
+    <string name="app_name">Simple GPS Recorder</string>
+    <!-- Shown under the home screen icon, where the full name would be cut off. -->
+    <string name="launcher_name">GPS Recorder</string>
 </resources>

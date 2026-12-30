@@ -1,4 +1,4 @@
-package com.jss367.fieldtrack
+package com.jss367.gpsrecorder
 
 import android.os.SystemClock
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,7 +53,7 @@ sealed interface Dialog {
 private val INTERVALS = listOf(1, 5, 15, 30)
 
 @Composable
-fun FieldtrackTheme(content: @Composable () -> Unit) {
+fun RecorderTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     MaterialTheme(colorScheme = colors, content = content)
@@ -76,7 +76,7 @@ fun MainScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text("Fieldtrack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
+                Text("Simple GPS Recorder", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
             }
             item {
                 when {
@@ -97,7 +97,7 @@ fun MainScreen(
             items(library.tracks, key = { it.id }) { TrackRow(it, onShare, onDelete) }
             item {
                 Text(
-                    "Tracks stay on this phone until you share them. Fieldtrack has no internet access.",
+                    "Tracks stay on this phone until you share them. This app has no internet access.",
                     Modifier.padding(vertical = 16.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -192,15 +192,15 @@ private fun TrackRow(track: SavedTrack, onShare: (SavedTrack) -> Unit, onDelete:
 fun MainDialog(dialog: Dialog, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val (title, text, action) = when (dialog) {
         Dialog.LocationDisclosure -> Triple(
-            "Fieldtrack needs your location",
-            "Fieldtrack collects your precise location to record a track. While you are recording, it keeps " +
+            "Simple GPS Recorder needs your location",
+            "Simple GPS Recorder collects your precise location to record a track. While you are recording, it keeps " +
                 "collecting it when the app is closed or the screen is off, and shows a notification the whole " +
                 "time. The track stays on this phone until you share it.",
             "Continue",
         )
         Dialog.PermissionDenied -> Triple(
             "Precise location is off",
-            "Fieldtrack can't record a track without precise location. In the app's settings, open Permissions, " +
+            "Simple GPS Recorder can't record a track without precise location. In the app's settings, open Permissions, " +
                 "then Location, choose \"Allow only while using the app\" and turn on precise location.",
             "Open settings",
         )
