@@ -71,7 +71,7 @@ class TrackLogTest {
         log.append(second)
         log.startSegment()
         log.append(third)
-        assertEquals(TrackSummary(first.timeMillis, third.timeMillis, 3, 594_750), log.summary())
+        assertEquals(TrackSummary(first.timeMillis, third.timeMillis, 3, 594_750, interruptedGapMillis = 594_750), log.summary())
     }
 
     @Test fun `approximate points are marked and older tracks still open`() {
@@ -82,6 +82,25 @@ class TrackLogTest {
         assertEquals(listOf(listOf(first), listOf(approximate)), log.segments())
         assertEquals(1, log.summary()?.approximatePoints)
         assertEquals(1, Regex("<src>Wi-Fi and cell towers</src></trkpt>").findAll(gpx()).count())
+    }
+
+    @Test fun `reported accuracy survives storage and namespaced GPX export`() {
+        log.append(first)
+        log.append(second.copy(horizontalAccuracyMeters = 3.25f))
+        log.startSegment()
+        log.append(third.copy(approximate = true, horizontalAccuracyMeters = 20f))
+        val summary = requireNotNull(log.summary())
+        assertEquals(2, summary.accuracySamples)
+        assertEquals(11.625f, summary.medianAccuracyMeters)
+        assertEquals(20f, summary.p95AccuracyMeters)
+        assertEquals(2, summary.accuracyBins.count { it != null })
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val document = factory.newDocumentBuilder().parse(gpx().byteInputStream())
+        val estimates = document.getElementsByTagNameNS(ACCURACY_NAMESPACE, "horizontalAccuracyMeters")
+        assertEquals(2, estimates.length)
+        assertEquals("3.25", estimates.item(0).textContent)
+        assertEquals("20.0", estimates.item(1).textContent)
+        assertTrue(gpx().contains("<src>Wi-Fi and cell towers</src><extensions>"))
     }
 
     @Test fun `gpx is well formed and does not depend on the phone's language`() {

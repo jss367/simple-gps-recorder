@@ -1,12 +1,14 @@
 package com.jss367.gpsrecorder
 
 import android.os.SystemClock
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +33,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -141,7 +147,13 @@ private fun RecordingCard(recorder: RecorderState, intervalSeconds: Int, onStop:
     }
     Text("Recording", style = MaterialTheme.typography.titleMedium)
     Text(duration(now - recorder.startedRealtime), style = MaterialTheme.typography.displayMedium)
-    Text(signalText(recorder, now, intervalSeconds))
+    val stale = recorder.lastPoint == null || now - recorder.lastPointRealtime > overdueMillis(intervalSeconds)
+    val warning = stale || recorder.lastPoint?.approximate == true ||
+        recorder.rejectedAccuracyMeters != null || !recorder.locationOn
+    Text(signalText(recorder, now, intervalSeconds),
+        color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    Text("Estimated horizontal radius (68% confidence), not a maximum error.",
+        style = MaterialTheme.typography.bodySmall)
     Text("${pointCount(recorder.points)} saved")
     recorder.lastPoint?.let {
         Text(
@@ -180,13 +192,46 @@ private fun TrackRow(track: SavedTrack, onShare: (SavedTrack) -> Unit, onDelete:
     Text(startTime(summary), style = MaterialTheme.typography.titleMedium)
     Text(
         "${duration(summary.endMillis - summary.startMillis)} long, ${pointCount(summary.points)}\n" +
-            approximateNote(summary) +
             "Longest gap between points: ${duration(summary.longestGapMillis)}",
     )
+    val approximatePercent = 100.0 * summary.approximatePoints / summary.points
+    Text("${summary.approximatePoints} of ${summary.points} points approximate " +
+        String.format(Locale.getDefault(), "(%.1f%%)", approximatePercent))
+    if (summary.interruptedGapMillis > 0) {
+        Text("Time between interrupted segments: ${duration(summary.interruptedGapMillis)}")
+    }
+    if (summary.accuracySamples == 0) {
+        Text("No accuracy estimates recorded (older track).")
+    } else {
+        Text("Estimated radius: median ${formatAccuracy(requireNotNull(summary.medianAccuracyMeters))}, " +
+            "95th percentile ${formatAccuracy(requireNotNull(summary.p95AccuracyMeters))} " +
+            "(${summary.accuracySamples}/${summary.points} points).")
+        AccuracyChart(summary.accuracyBins)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ onShare(track) }) { Text("Share GPX") }
         TextButton({ onDelete(track) }) { Text("Delete") }
     }
+}
+
+@Composable
+private fun AccuracyChart(bins: List<Float?>) {
+    val color = MaterialTheme.colorScheme.primary
+    val scale = maxOf(MAX_ACCURACY_METERS, bins.filterNotNull().maxOrNull() ?: 0f)
+    Text("Accuracy over time (0–${formatAccuracy(scale)}; higher bars mean more uncertainty)",
+        style = MaterialTheme.typography.bodySmall)
+    Canvas(Modifier.fillMaxWidth().height(48.dp).semantics {
+        contentDescription = "Maximum reported accuracy radius per time bin; blank means no accuracy estimate."
+    }) {
+        val width = size.width / bins.size
+        bins.forEachIndexed { index, meters ->
+            if (meters != null) {
+                val height = maxOf(1f, size.height * meters / scale)
+                drawRect(color, Offset(index * width, size.height - height), Size(width * 0.8f, height))
+            }
+        }
+    }
+    Text("Start → end; blank bins have no estimate.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

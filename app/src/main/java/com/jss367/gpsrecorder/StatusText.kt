@@ -6,39 +6,36 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.roundToInt
 
-/** GPS needs this many satellites to work out a position. */
-private const val SATELLITES_NEEDED = 4
-
-/** Say whether points are being saved right now, and if not, why. */
+/** Say whether fixes are fresh; the radius is an estimate, never a guarantee. */
 fun signalText(recorder: RecorderState, nowRealtime: Long, intervalSeconds: Int): String {
     if (!recorder.locationOn) return "Location is off, so no points are being saved. Turn it on in the phone's settings."
     val point = recorder.lastPoint
     val age = nowRealtime - recorder.lastPointRealtime
-    if (point != null && age <= max(30_000L, overdueMillis(intervalSeconds))) {
-        val accuracy = recorder.lastAccuracyMeters?.let { ", within ${max(1, it.roundToInt())} m" }.orEmpty()
-        val saved = "Last point saved ${duration(age)} ago$accuracy"
-        return if (point.approximate) "$saved. It's approximate, from Wi-Fi and cell towers. ${satelliteText(recorder)}" else saved
-    }
-    val since = if (point == null) "" else " Last point saved ${duration(age)} ago."
+    val since = if (point == null) "" else " Last saved fix: ${duration(age)} ago."
+    val satellites = satelliteText(recorder, nowRealtime)
     recorder.rejectedAccuracyMeters?.let { meters ->
-        val uncertainty = if (meters.isFinite()) " (within ${meters.roundToInt()} m)" else ""
-        return "Your position is too uncertain to save$uncertainty. Points are saved once it is within " +
-            "${MAX_ACCURACY_METERS.roundToInt()} m.$since ${satelliteText(recorder)}"
+        val estimate = if (meters.isFinite()) " (estimated radius ${formatAccuracy(meters)})" else ""
+        return "Position too uncertain to save$estimate. Needs a reported radius of 50 m or less.$since $satellites"
     }
-    return "Waiting for a position.$since ${satelliteText(recorder)}"
+    if (point == null || age > overdueMillis(intervalSeconds)) {
+        return "Waiting for a usable fix.$since $satellites"
+    }
+    val accuracy = recorder.lastAccuracyMeters?.let { " · estimated radius ${formatAccuracy(it)}" }.orEmpty()
+    val source = if (point.approximate) "Approximate (Wi-Fi/cell)" else "Satellite fix"
+    return "$source$accuracy · fix ${duration(age)} ago. $satellites"
 }
 
-private fun satelliteText(recorder: RecorderState): String {
-    val heard = recorder.satellites ?: return "GPS is starting."
-    val count = if (heard == 1) "1 satellite" else "$heard satellites"
-    return if (heard < SATELLITES_NEEDED) {
-        "GPS hears $count and needs at least $SATELLITES_NEEDED. It works best outdoors."
-    } else {
-        "GPS hears $count and is still working out your position."
-    }
+private fun satelliteText(recorder: RecorderState, nowRealtime: Long): String {
+    val heard = recorder.satellites ?: return "Satellite status unavailable."
+    val reported = recorder.satelliteStatusRealtime
+    if (reported != null && nowRealtime - reported > 15_000) return "Satellite status stale."
+    val used = recorder.satellitesUsed
+    return if (used == null) "$heard satellites heard." else "$used satellites used · $heard heard."
 }
+
+fun formatAccuracy(meters: Float): String =
+    String.format(Locale.getDefault(), "%.1f m", meters)
 
 fun duration(millis: Long): String {
     val seconds = max(0, millis / 1000)

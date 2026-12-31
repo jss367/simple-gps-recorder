@@ -14,6 +14,8 @@ class RecordingRulesTest {
         assertEquals(Result.OUT_OF_ORDER, gps(1000, 5f))
         assertEquals(Result.TOO_UNCERTAIN, gps(2000, 51f))
         assertEquals(Result.TOO_UNCERTAIN, gps(2000, null))
+        assertEquals(Result.TOO_UNCERTAIN, gps(2000, Float.NaN))
+        assertEquals(Result.TOO_UNCERTAIN, gps(2000, -1f))
         assertEquals(Result.SAVE, gps(2000, 50f))
         assertEquals(Result.OUT_OF_ORDER, gps(2000, 5f))
     }
@@ -30,31 +32,23 @@ class RecordingRulesTest {
         assertEquals(Result.GPS_IS_ENOUGH, filter.check(7, 5f, approximate = true, nowRealtime = 34_999))
     }
 
-    @Test fun `status says when points are not being saved`() {
-        val recorder = RecorderState(recording = true, points = 1, lastPoint = point, lastAccuracyMeters = 4.4f)
-        assertEquals("Last point saved 3 s ago, within 4 m", signalText(recorder, 3000, 5))
-        assertEquals("Last point saved 45 s ago, within 4 m", signalText(recorder, 45_000, 30))
-        assertEquals(
-            "Waiting for a position. Last point saved 2 min 00 s ago. GPS hears 1 satellite and needs at least 4. " +
-                "It works best outdoors.",
-            signalText(recorder.copy(satellites = 1), 120_000, 5),
-        )
+    @Test fun `status distinguishes fresh stale and rejected fixes`() {
+        val recorder = RecorderState(recording = true, points = 1, lastPoint = point,
+            lastAccuracyMeters = 4.4f, satellites = 12, satellitesUsed = 8, satelliteStatusRealtime = 0)
+        assertTrue(signalText(recorder, 3000, 5).contains("fix 3 s ago"))
+        assertTrue(signalText(recorder, 3000, 5).contains("8 satellites used · 12 heard"))
+        assertTrue(signalText(recorder, 45_000, 30).startsWith("Satellite fix"))
+        assertTrue(signalText(recorder, 120_000, 5).startsWith("Waiting for a usable fix"))
+        assertTrue(signalText(recorder, 120_000, 5).contains("Satellite status stale"))
         assertTrue(signalText(recorder.copy(locationOn = false), 0, 5).startsWith("Location is off"))
-        val waiting = RecorderState(recording = true)
-        assertEquals("Waiting for a position. GPS is starting.", signalText(waiting, 0, 5))
-        assertTrue(signalText(waiting.copy(rejectedAccuracyMeters = 80f), 0, 5).contains("too uncertain to save (within 80 m)"))
-        assertTrue(signalText(waiting.copy(satellites = 6), 0, 5).endsWith("6 satellites and is still working out your position."))
+        assertTrue(signalText(recorder.copy(rejectedAccuracyMeters = 80f), 3000, 5).startsWith("Position too uncertain"))
     }
 
     @Test fun `status says when a point is approximate`() {
         val recorder = RecorderState(
             recording = true, lastPoint = point.copy(approximate = true), lastAccuracyMeters = 20f, satellites = 0,
         )
-        assertEquals(
-            "Last point saved 2 s ago, within 20 m. It's approximate, from Wi-Fi and cell towers. " +
-                "GPS hears 0 satellites and needs at least 4. It works best outdoors.",
-            signalText(recorder, 2000, 5),
-        )
+        assertTrue(signalText(recorder, 2000, 5).startsWith("Approximate (Wi-Fi/cell)"))
     }
 
     @Test fun `durations are readable`() {
