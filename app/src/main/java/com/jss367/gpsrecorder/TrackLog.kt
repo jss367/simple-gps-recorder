@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.time.Instant
 import java.util.Locale
+import kotlin.math.ceil
 
 /**
  * One saved position. GPS points carry the satellites' time. [approximate]
@@ -15,6 +16,7 @@ data class TrackPoint(
     val longitude: Double,
     val seaLevelMeters: Double? = null,
     val approximate: Boolean = false,
+    val horizontalAccuracyMeters: Float? = null,
 )
 
 data class TrackSummary(
@@ -23,6 +25,12 @@ data class TrackSummary(
     val points: Int,
     val longestGapMillis: Long,
     val approximatePoints: Int = 0,
+    val accuracySamples: Int = 0,
+    val medianAccuracyMeters: Float? = null,
+    val p95AccuracyMeters: Float? = null,
+    /** Maximum reported radius in each time bin; null means no reported estimate. */
+    val accuracyBins: List<Float?> = emptyList(),
+    val interruptedGapMillis: Long = 0,
 )
 
 /**
@@ -48,6 +56,7 @@ class TrackLog(val file: File) {
         val record = listOf(
             point.timeMillis, point.latitude, point.longitude, point.seaLevelMeters ?: "",
             if (point.approximate) APPROXIMATE else "",
+            point.horizontalAccuracyMeters?.takeIf(::validAccuracy) ?: "",
         ).joinToString(",", postfix = "$END\n")
         // If this write fails partway, the next point must start on a new line and after a gap.
         inSegment = false
@@ -70,14 +79,30 @@ class TrackLog(val file: File) {
     }
 
     fun summary(): TrackSummary? {
-        val points = segments().flatten()
+        val segments = segments()
+        val points = segments.flatten()
         if (points.isEmpty()) return null
+        val accuracy = points.mapNotNull { it.horizontalAccuracyMeters?.takeIf(::validAccuracy) }.sorted()
+        val span = points.last().timeMillis - points.first().timeMillis
+        val bins = if (accuracy.isEmpty()) emptyList() else MutableList<Float?>(60) { null }.apply {
+            for (point in points) {
+                val value = point.horizontalAccuracyMeters?.takeIf(::validAccuracy) ?: continue
+                val index = if (span <= 0) 0 else ((point.timeMillis - points.first().timeMillis).toDouble() / span * lastIndex).toInt().coerceIn(indices)
+                this[index] = maxOf(this[index] ?: value, value)
+            }
+        }
         return TrackSummary(
             startMillis = points.first().timeMillis,
             endMillis = points.last().timeMillis,
             points = points.size,
             longestGapMillis = points.zipWithNext { a, b -> b.timeMillis - a.timeMillis }.maxOrNull() ?: 0,
             approximatePoints = points.count { it.approximate },
+            accuracySamples = accuracy.size,
+            medianAccuracyMeters = if (accuracy.isEmpty()) null else
+                (accuracy[(accuracy.size - 1) / 2] + accuracy[accuracy.size / 2]) / 2,
+            p95AccuracyMeters = if (accuracy.isEmpty()) null else accuracy[ceil(accuracy.size * 0.95).toInt() - 1],
+            accuracyBins = bins,
+            interruptedGapMillis = segments.zipWithNext { a, b -> b.first().timeMillis - a.last().timeMillis }.sum(),
         )
     }
 
@@ -85,14 +110,15 @@ class TrackLog(val file: File) {
 
     private fun parse(record: String): TrackPoint? {
         val fields = record.split(",")
-        // Tracks from version 0.1.0 have no fifth field.
-        if (fields.size !in 4..5) return null
+        // Older tracks have four or five fields and no recorded uncertainty.
+        if (fields.size !in 4..6) return null
         return TrackPoint(
             timeMillis = fields[0].toLongOrNull() ?: return null,
             latitude = fields[1].toDoubleOrNull() ?: return null,
             longitude = fields[2].toDoubleOrNull() ?: return null,
             seaLevelMeters = fields[3].toDoubleOrNull(),
             approximate = fields.getOrNull(4) == APPROXIMATE,
+            horizontalAccuracyMeters = fields.getOrNull(5)?.toFloatOrNull()?.takeIf(::validAccuracy),
         )
     }
 
@@ -103,10 +129,13 @@ class TrackLog(val file: File) {
     }
 }
 
+private fun validAccuracy(value: Float) = value.isFinite() && value >= 0
+const val ACCURACY_NAMESPACE = "https://github.com/jss367/simple-gps-recorder/gpx/1"
+
 /** Write segments as GPX 1.1. */
 fun writeGpx(segments: List<List<TrackPoint>>, name: String, out: Appendable) {
     out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-    out.append("<gpx version=\"1.1\" creator=\"Simple GPS Recorder\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+    out.append("<gpx version=\"1.1\" creator=\"Simple GPS Recorder\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:recorder=\"$ACCURACY_NAMESPACE\">\n")
     out.append("<trk><name>").append(escapeXml(name)).append("</name>\n")
     for (segment in segments) {
         out.append("<trkseg>\n")
@@ -115,6 +144,11 @@ fun writeGpx(segments: List<List<TrackPoint>>, name: String, out: Appendable) {
             point.seaLevelMeters?.let { out.append(String.format(Locale.ROOT, "<ele>%.1f</ele>", it)) }
             out.append("<time>").append(Instant.ofEpochMilli(point.timeMillis).toString()).append("</time>")
             if (point.approximate) out.append("<src>Wi-Fi and cell towers</src>")
+            point.horizontalAccuracyMeters?.takeIf(::validAccuracy)?.let {
+                out.append("<extensions><recorder:horizontalAccuracyMeters>")
+                    .append(java.math.BigDecimal(it.toString()).toPlainString())
+                    .append("</recorder:horizontalAccuracyMeters></extensions>")
+            }
             out.append("</trkpt>\n")
         }
         out.append("</trkseg>\n")

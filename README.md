@@ -15,6 +15,15 @@ It needs Android 12 or later.
 - Points are written as they arrive. If Android closes the app, recording
   resumes in a new segment of the same track, or a notification asks you to
   reopen the app when it can't.
+- The recording screen reports fix age, satellite status and estimated horizontal
+  accuracy. The reported radius is an Android 68% confidence estimate, not
+  a guaranteed maximum error. The saved-track quality report summarizes median
+  and 95th-percentile radii and shows the worst estimate in each time bin, with
+  blanks for bins without an estimate.
+- New GPX points preserve the reported radius in meters as
+  `recorder:horizontalAccuracyMeters` in the GPX extensions namespace
+  `https://github.com/jss367/simple-gps-recorder/gpx/1`. Older tracks have no
+  estimate; the app never invents one.
 - Height is included only when the phone reports it above sea level, which
   needs Android 14 or later.
 

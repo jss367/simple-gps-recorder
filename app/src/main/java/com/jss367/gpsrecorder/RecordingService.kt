@@ -36,6 +36,8 @@ data class RecorderState(
     val lastAccuracyMeters: Float? = null,
     /** Satellites the phone hears right now, or null before the first report. */
     val satellites: Int? = null,
+    val satellitesUsed: Int? = null,
+    val satelliteStatusRealtime: Long? = null,
     /** Set while the newest fix is too uncertain to save. */
     val rejectedAccuracyMeters: Float? = null,
     val locationOn: Boolean = true,
@@ -68,7 +70,8 @@ class RecordingService : Service() {
     private val satellites = object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(status: GnssStatus) {
             val heard = (0 until status.satelliteCount).count { status.getCn0DbHz(it) > 0 }
-            mutableState.update { it.copy(satellites = heard) }
+            val used = (0 until status.satelliteCount).count { status.usedInFix(it) }
+            mutableState.update { it.copy(satellites = heard, satellitesUsed = used, satelliteStatusRealtime = SystemClock.elapsedRealtime()) }
         }
     }
 
@@ -171,19 +174,19 @@ class RecordingService : Service() {
     private fun phoneClockIsAutomatic() = Settings.Global.getInt(contentResolver, Settings.Global.AUTO_TIME, 0) == 1
 
     private fun record(location: Location, approximate: Boolean) {
-        val accuracy = if (location.hasAccuracy()) location.accuracy else null
+        val accuracy = if (location.hasAccuracy()) location.accuracy.takeIf { it.isFinite() && it >= 0 } else null
         when (filter.check(location.time, accuracy, approximate, SystemClock.elapsedRealtime())) {
             PointFilter.Result.OUT_OF_ORDER, PointFilter.Result.GPS_IS_ENOUGH -> return
             PointFilter.Result.TOO_UNCERTAIN ->
                 mutableState.update { it.copy(rejectedAccuracyMeters = accuracy ?: Float.POSITIVE_INFINITY) }
             PointFilter.Result.SAVE -> {
-                val point = TrackPoint(location.time, location.latitude, location.longitude, seaLevel(location), approximate)
+                val point = TrackPoint(location.time, location.latitude, location.longitude, seaLevel(location), approximate, accuracy)
                 if (!saving { log.append(point) }) return
                 mutableState.update {
                     it.copy(
                         points = it.points + 1,
                         lastPoint = point,
-                        lastPointRealtime = SystemClock.elapsedRealtime(),
+                        lastPointRealtime = location.elapsedRealtimeNanos / 1_000_000,
                         lastAccuracyMeters = accuracy,
                         rejectedAccuracyMeters = null,
                         problem = null,

@@ -28,7 +28,7 @@ class PointFilter(
 
     fun check(timeMillis: Long, accuracyMeters: Float?, approximate: Boolean, nowRealtime: Long): Result {
         if (approximate && nowRealtime - lastGpsRealtime < overdueMillis(intervalSeconds)) return Result.GPS_IS_ENOUGH
-        if (accuracyMeters == null || accuracyMeters > MAX_ACCURACY_METERS) return Result.TOO_UNCERTAIN
+        if (accuracyMeters == null || !accuracyMeters.isFinite() || accuracyMeters < 0 || accuracyMeters > MAX_ACCURACY_METERS) return Result.TOO_UNCERTAIN
         if (!approximate) lastGpsRealtime = nowRealtime
         if (timeMillis <= lastTimeMillis) return Result.OUT_OF_ORDER
         lastTimeMillis = timeMillis
